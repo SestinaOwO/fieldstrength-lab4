@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b3d91">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>场强采集 · 实验四</title>
+<style>
+:root{
+  --blue:#0b3d91; --blue2:#1f5fd1; --ink:#0f172a; --sub:#475569; --mute:#94a3b8;
+  --line:#e2e8f0; --bg:#f1f5f9; --card:#fff; --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+  --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+
+/* header */
+header{position:sticky;top:0;z-index:5;background:var(--blue);color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:8px}
+header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.5px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:12px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.15);white-space:nowrap}
+.pill.ok{background:#16a34a}.pill.warn{background:#d97706}.pill.bad{background:#dc2626}
+.pill.pb{border:1px solid rgba(255,255,255,.35);color:#fff}
+
+/* bottom nav */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav .in{display:flex;width:100%;max-width:560px}
+nav button{flex:1;padding:8px 0 10px;font-size:12px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button b{font-size:18px;line-height:1}
+nav button.on{color:var(--blue);font-weight:700}
+
+main{padding:10px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border-radius:var(--r);padding:12px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.card h2{font-size:14px;margin:0 0 8px;color:var(--sub);font-weight:600;display:flex;align-items:center;justify-content:space-between}
+.muted{color:var(--mute);font-size:12px}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1}
+.hide{display:none!important}
+
+/* session strip */
+.strip{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;color:var(--sub)}
+.strip b{color:var(--ink)}
+.idx{font-size:28px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+
+/* reading fields */
+.fields{display:flex;flex-direction:column;gap:8px}
+.field{display:flex;align-items:center;gap:10px;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:#fff}
+.field.on{border-color:var(--blue2);box-shadow:0 0 0 3px rgba(31,95,209,.15)}
+.field .f{min-width:86px}
+.field .f b{display:block;font-size:15px}
+.field .f span{font-size:11px;color:var(--mute)}
+.field .v{flex:1;text-align:right;font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.5px;min-height:44px}
+.field .v.ph{color:#cbd5e1}
+.field .u{font-size:12px;color:var(--sub);width:40px}
+.field .st{font-size:11px;color:var(--sub);text-align:right;width:100%;margin-top:-4px}
+.fwrap{display:flex;flex-direction:column}
+
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:5px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;background:#fff;color:var(--sub)}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+
+/* keypad */
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pad button{height:52px;border-radius:12px;background:#fff;font-size:22px;font-weight:600;box-shadow:0 1px 0 var(--line),0 0 0 1px var(--line) inset}
+.pad button:active{background:#e2e8f0}
+.pad .fn{font-size:15px;color:var(--sub);background:#f8fafc}
+.rec{width:100%;height:60px;border-radius:14px;background:var(--blue);color:#fff;font-size:20px;font-weight:800;letter-spacing:2px;margin-top:8px}
+.rec:active{background:#082c6b}
+.btn{padding:9px 12px;border-radius:10px;background:#eef2ff;color:var(--blue);font-weight:600;font-size:14px}
+.btn.solid{background:var(--blue);color:#fff}
+.btn.red{background:#fee2e2;color:var(--bad)}
+.btn.ghost{background:#f8fafc;color:var(--sub)}
+.btn.sm{padding:5px 9px;font-size:12px;border-radius:8px}
+
+/* forms */
+label.f{display:block;font-size:12px;color:var(--sub);margin:8px 0 3px}
+.inp{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+textarea.inp{min-height:60px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+
+/* canvases */
+canvas{display:block;width:100%;border-radius:10px;background:#f8fafc;touch-action:manipulation}
+.legend{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-top:4px}
+.cbar{height:6px;border-radius:3px;margin-top:4px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}
+
+/* list */
+.list{display:flex;flex-direction:column}
+.item{display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .n{width:38px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+.item .m{flex:1;min-width:0}
+.item .m .t{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .vals{font-variant-numeric:tabular-nums;font-weight:600}
+.sess{padding:10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.sess.on{border-color:var(--blue2);background:#f5f8ff}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+.stats div{background:#f8fafc;border-radius:10px;padding:6px 2px}
+.stats b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;color:var(--mute)}
+
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(15,23,42,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;max-width:86%;text-align:center;transition:opacity .25s}
+.mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h3{margin:0 0 6px;font-size:16px}
+.warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:8px 10px;font-size:13px}
+.thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#e2e8f0}
+.seg{display:flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;padding:6px 0;border-radius:8px;font-size:13px;color:var(--sub)}
+.seg button.on{background:#fff;color:var(--blue);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 id="hTitle">场强采集</h1>
+    <span class="pill" id="gpsPill">GPS …</span>
+    <button class="pill pb" id="wakeBtn" title="保持屏幕常亮">常亮</button>
+  </header>
+  <main id="main"></main>
+</div>
+<nav><div class="in">
+  <button data-tab="collect" class="on"><b>◉</b>采集</button>
+  <button data-tab="data"><b>▤</b>数据</button>
+  <button data-tab="sessions"><b>☰</b>测段</button>
+  <button data-tab="export"><b>⇪</b>导出</button>
+</div></nav>
+
+<script>
+'use strict';
+/* ============ 常量 ============ */
+var APP_VER = '1.0.0';
+var C0 = 299.792458; // c / 1e6, 用于 λ(m) = C0 / f(MHz)
+var SCENES = ['室外-开阔地','室外-绕楼一周','室外-道路/街区','室外-山地/坡道','室外-滨海','室内-走廊','室内-房间','室内-楼梯/电梯','地下空间','车内','其他'];
+var TAGS = ['东侧','南侧','西侧','北侧','靠窗','墙角','房间中央','门口','走廊','楼梯口','电梯内','门开','门关','窗开','窗关','视距(见塔)','建筑遮挡','树木遮挡','行人经过','车辆经过','读数跳动大'];
+var Z75 = 108.75; // dBm = dBμV − 108.75 (75Ω)
+
+/* ============ 工具函数 ============ */
+function $(s, r){ return (r || document).querySelector(s); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fmt(v, d){ return (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d == null ? 1 : d); }
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+function tstr(ms, full){
+  var d = new Date(ms);
+  var hms = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  return full ? d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hms : hms;
+}
+function fkey(f){ return String(Number(f)); }
+function toast(msg, ms){
+  var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function(){ t.style.opacity = '0'; setTimeout(function(){ t.remove(); }, 300); }, ms || 1600);
+}
+function stats(a){
+  a = a.filter(function(x){ return x != null && !isNaN(x); });
+  var n = a.length; if (!n) return { n: 0 };
+  var s = 0, i; for (i = 0; i < n; i++) s += a[i];
+  var m = s / n, v = 0; for (i = 0; i < n; i++) v += (a[i] - m) * (a[i] - m);
+  var sd = n > 1 ? Math.sqrt(v / (n - 1)) : 0;
+  var b = a.slice().sort(function(x, y){ return x - y; });
+  var med = n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2;
+  return { n: n, mean: m, sd: sd, min: b[0], max: b[n - 1], med: med };
+}
+function hav(a, b){ // 两点间距离 (m)
+  var R = 6371008.8, r = Math.PI / 180;
+  var dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r;
+  var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) * Math.sin(dn / 2);
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+/* WGS-84 → GCJ-02（高德/腾讯地图坐标）*/
+function wgs2gcj(lat, lon){
+  var a = 6378245.0, ee = 0.00669342162296594323, PI = Math.PI;
+  function tLat(x, y){ var r = -100 + 2*x + 3*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+    r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI)) * 2/3; r += (20*Math.sin(y*PI) + 40*Math.sin(y/3*PI)) * 2/3;
+    r += (160*Math.sin(y/12*PI) + 320*Math.sin(y*PI/30)) * 2/3; return r; }
+  function tLon(x, y){ var r = 300 + x + 2*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+    r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI)) * 2/3; r += (20*Math.sin(x*PI) + 40*Math.sin(x/3*PI)) * 2/3;
+    r += (150*Math.sin(x/12*PI) + 300*Math.sin(x/30*PI)) * 2/3; return r; }
+  var dLat = tLat(lon - 105, lat - 35), dLon = tLon(lon - 105, lat - 35);
+  var rad = lat / 180 * PI, m = Math.sin(rad); m = 1 - ee*m*m; var sm = Math.sqrt(m);
+  dLat = (dLat * 180) / ((a * (1 - ee)) / (m * sm) * PI);
+  dLon = (dLon * 180) / (a / sm * Math.cos(rad) * PI);
+  return [lat + dLat, lon + dLon];
+}
+/* viridis 色带 */
+var VIR = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+function vcolor(t){
+  t = Math.max(0, Math.min(1, isNaN(t) ? 0 : t));
+  var p = t * (VIR.length - 1), i = Math.min(VIR.length - 2, Math.floor(p)), f = p - i;
+  var c = VIR[i].map(function(v, k){ return Math.round(v + (VIR[i + 1][k] - v) * f); });
+  return 'rgb(' + c.join(',') + ')';
+}
+function isWeChat(){ return /MicroMessenger/i.test(navigator.userAgent); }
+
+/* ============ IndexedDB ============ */
+var DB = {
+  db: null,
+  open: function(){
+    var self = this;
+    return new Promise(function(res, rej){
+      var r = indexedDB.open('fieldstrength-lab4', 1);
+      r.onupgradeneeded = function(){
+        var d = r.result;
+        d.createObjectStore('sessions', { keyPath: 'id' });
+        d.createObjectStore('points', { keyPath: 'id' }).createIndex('sid', 'sid');
+        d.createObjectStore('blobs', { keyPath: 'id' });
+      };
+      r.onsuccess = function(){ self.db = r.result; res(); };
+      r.onerror = function(){ rej(r.error); };
+    });
+  },
+  _r: function(q){ return new Promise(function(res, rej){ q.onsuccess = function(){ res(q.result); }; q.onerror = function(){ rej(q.error); }; }); },
+  st: function(s, w){ return this.db.transaction(s, w ? 'readwrite' : 'readonly').objectStore(s); },
+  put: function(s, v){ return this._r(this.st(s, 1).put(v)); },
+  get: function(s, k){ return this._r(this.st(s).get(k)); },
+  del: function(s, k){ return this._r(this.st(s, 1).delete(k)); },
+  all: function(s){ return this._r(this.st(s).getAll()); },
+  bySid: function(sid){ return this._r(this.st('points').index('sid').getAll(sid)); }
+};
+
+/* ============ 状态 ============ */
+var S = {
+  tab: 'collect', sessions: [], cur: null, points: [],
+  fix: null, gpsErr: null, wake: null,
+  vals: [], active: 0, pendingPhoto: null, note: '',
+  floorImg: null, viewF: 0, chart: 'series'
+};
+
+/* ============ GPS ============ */
+function startGPS(){
+  if (!('geolocation' in navigator)) { S.gpsErr = '不支持定位'; return gpsPill(); }
+  if (!window.isSecureContext) { S.gpsErr = '需HTTPS'; gpsPill(); }
+  navigator.geolocation.watchPosition(function(p){
+    S.fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy,
+              alt: p.coords.altitude, t: Date.now() };
+    S.gpsErr = null; gpsPill();
+  }, function(e){
+    S.gpsErr = e.code === 1 ? '定位被拒' : (e.code === 3 ? '定位超时' : '无定位'); gpsPill();
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  setInterval(gpsPill, 3000);
+}
+function fixFresh(){ return S.fix && (Date.now() - S.fix.t) < 15000; }
+function gpsPill(){
+  var el = $('#gpsPill');
+  if (S.fix && fixFresh()) {
+    var a = S.fix.acc;
+    el.className = 'pill ' + (a <= 10 ? 'ok' : a <= 30 ? 'warn' : 'bad');
+    el.textContent = 'GPS ±' + Math.round(a) + 'm';
+  } else if (S.fix) {
+    el.className = 'pill bad'; el.textContent = 'GPS 过期';
+  } else {
+    el.className = 'pill bad'; el.textContent = S.gpsErr || 'GPS …';
+  }
+}
+
+/* ============ 屏幕常亮 ============ */
+function toggleWake(){
+  if (!('wakeLock' in navigator)) return toast('此浏览器不支持常亮，请在系统设置里调长熄屏时间');
+  if (S.wake) { S.wake.release(); S.wake = null; wakeBtn(); return; }
+  navigator.wakeLock.request('screen').then(function(l){
+    S.wake = l; wakeBtn(); toast('屏幕将保持常亮');
+    l.addEventListener('release', function(){ if (S.wake === l) { S.wake = null; wakeBtn(); } });
+  }).catch(function(){ toast('常亮请求失败'); });
+}
+function wakeBtn(){ var b = $('#wakeBtn'); b.className = 'pill pb' + (S.wake ? ' ok' : ''); b.textContent = S.wake ? '常亮中' : '常亮'; }
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState === 'visible' && S.wakeWanted && !S.wake && 'wakeLock' in navigator)
+    navigator.wakeLock.request('screen').then(function(l){ S.wake = l; wakeBtn(); }).catch(function(){});
+});
+
+/* ============ 数据加载 ============ */
+function loadAll(){
+  return DB.all('sessions').then(function(ss){
+    S.sessions = ss.sort(function(a, b){ return b.created - a.created; });
+    var lastId = localStorage.getItem('lab4.cur');
+    var cur = S.sessions.filter(function(s){ return s.id === lastId; })[0] || S.sessions[0] || null;
+    return setCur(cur);
+  });
+}
+function setCur(sess){
+  S.cur = sess; S.points = []; S.floorImg = null; S.viewF = 0;
+  if (!sess) return Promise.resolve();
+  localStorage.setItem('lab4.cur', sess.id);
+  S.vals = sess.freqs.map(function(){ return ''; }); S.active = 0;
+  return DB.bySid(sess.id).then(function(ps){
+    S.points = ps.sort(function(a, b){ return a.idx - b.idx; });
+    if (!sess.floorplanId) return;
+    return DB.get('blobs', sess.floorplanId).then(function(b){
+      if (!b) return;
+      return new Promise(function(res){ var im = new Image(); im.onload = function(){ S.floorImg = im; res(); }; im.onerror = res; im.src = b.data; });
+    });
+  });
+}
+function saveCur(){ return DB.put('sessions', S.cur); }
+function nextIdx(){ return S.points.length ? S.points[S.points.length - 1].idx + 1 : 1; }
+function seriesOf(f){ var k = fkey(f); return S.points.map(function(p){ return p.r[k]; }).filter(function(v){ return v != null; }); }
+
+/* ============ 渲染入口 ============ */
+function render(){
+  $$('nav button').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === S.tab); });
+  $('#hTitle').textContent = S.cur ? (S.cur.site + (S.cur.floor ? ' · ' + S.cur.floor : '')) : '场强采集';
+  var m = $('#main');
+  if (!S.cur && S.tab !== 'export') { m.innerHTML = noSessionHTML(); bindNoSession(); return; }
+  if (S.tab === 'collect') renderCollect(m);
+  else if (S.tab === 'data') renderData(m);
+  else if (S.tab === 'sessions') renderSessions(m);
+  else renderExport(m);
+}
+function noSessionHTML(){
+  return '<div class="card"><h2>还没有测段</h2><p class="muted" style="margin:0 0 10px">一个“测段”= 一次连续测量（同一地点 / 场景 / 楼层 / 频点组合）。先新建一个。</p>' +
+    '<button class="btn solid" id="nsNew" style="width:100%">＋ 新建测段</button></div>' + helpCard();
+}
+function bindNoSession(){ $('#nsNew').onclick = function(){ openSessionForm(null); }; }
+function helpCard(){
+  return '<div class="card"><h2>测量要点（参考材料）</h2><div class="muted" style="font-size:13px;line-height:1.7">' +
+    '· 每隔半个波长记一个点，每个测段 ≥ 50 个点<br>· 场强仪斜向前方、远离身体，姿势全程不变<br>' +
+    '· 读数跳动时读“基本稳定”的值，可听伴音判断<br>· 室内外测点尽量平行相对，便于算穿透损耗<br>· 记下靠窗/门/墙角、行人车辆等环境信息（用标签）</div></div>';
+}
+
+/* ============ 采集页 ============ */
+function renderCollect(m){
+  var c = S.cur, n = nextIdx();
+  var lam = C0 / c.freqs[0], half = lam / 2;
+  var h = '';
+  h += '<div class="card"><div class="row"><div class="grow strip">' +
+       '<span><b>' + esc(c.scene) + '</b></span>' + (c.building ? '<span>楼 <b>' + esc(c.building) + '</b></span>' : '') +
+       (c.floor ? '<span>层 <b>' + esc(c.floor) + '</b></span>' : '') +
+       '<span>λ/2 = <b>' + fmt(half, 2) + ' m</b>（约 ' + Math.max(1, Math.round(half / 0.7)) + ' 步）</span>' +
+       '<span>已测 <b>' + S.points.length + '</b> / 50</span></div>' +
+       '<div style="text-align:right"><div class="muted">下一点</div><div class="idx">#' + n + '</div></div></div></div>';
+
+  h += '<div class="card"><div class="fields">';
+  c.freqs.forEach(function(f, i){
+    var st = stats(seriesOf(f)), v = S.vals[i];
+    h += '<div class="fwrap"><div class="field' + (i === S.active ? ' on' : '') + '" data-fi="' + i + '">' +
+         '<div class="f"><b>' + f + ' MHz</b><span>' + esc((c.flabels && c.flabels[i]) || ('λ=' + fmt(C0 / f, 2) + 'm')) + '</span></div>' +
+         '<div class="v' + (v ? '' : ' ph') + '">' + (v || '—') + '</div><div class="u">dBμV</div></div>' +
+         (st.n ? '<div class="st">n=' + st.n + '　均值 ' + fmt(st.mean) + '　σ ' + fmt(st.sd) + '　上一个 ' + fmt(seriesOf(f).slice(-1)[0]) + '</div>' : '') + '</div>';
+  });
+  h += '</div>';
+  h += '<div class="pad" style="margin-top:10px">' +
+       ['7','8','9','⌫','4','5','6','C','1','2','3','↓','-','0','.','↺'].map(function(k){
+         var fn = '⌫C↓↺'.indexOf(k) >= 0;
+         var lbl = k === '↓' ? '下一项' : k === '↺' ? '撤销' : k === 'C' ? '清空' : k;
+         return '<button class="' + (fn ? 'fn' : '') + '" data-k="' + k + '">' + lbl + '</button>';
+       }).join('') + '</div>';
+  h += '<button class="rec" id="recBtn">记 录 #' + n + '</button></div>';
+
+  if (S.floorImg) {
+    h += '<div class="card"><h2>平面图定位 <span class="muted">点图标记当前位置</span></h2><canvas id="floorCv"></canvas>' +
+         '<div class="legend"><span>低</span><span>' + c.freqs[0] + ' MHz 色标</span><span>高</span></div><div class="cbar"></div></div>';
+  }
+
+  h += '<div class="card"><h2>环境标签 <span class="muted">会保持到你取消为止</span></h2><div class="chips" id="tagChips">' +
+       TAGS.concat(c.customTags || []).map(function(t){
+         return '<button class="chip' + ((c.tags || []).indexOf(t) >= 0 ? ' on' : '') + '" data-t="' + esc(t) + '">' + esc(t) + '</button>';
+       }).join('') + '<button class="chip" id="addTag">＋自定义</button></div>' +
+       '<div class="row" style="margin-top:10px"><input class="inp grow" id="noteInp" placeholder="本点备注（可选，只对下一点生效）" value="' + esc(S.note) + '">' +
+       '<label class="btn ghost" style="white-space:nowrap">' + (S.pendingPhoto ? '✓ 已拍' : '📷 拍照') +
+       '<input type="file" accept="image/*" capture="environment" id="photoInp" class="hide"></label></div></div>';
+
+  h += '<div class="card"><h2>定位</h2><div class="muted" id="fixInfo"></div></div>';
+  m.innerHTML = h;
+  fixInfo();
+
+  $$('.field', m).forEach(function(el){ el.onclick = function(){ S.active = +el.dataset.fi; renderCollect(m); }; });
+  $$('.pad button', m).forEach(function(b){ b.onclick = function(){ key(b.dataset.k); }; });
+  $('#recBtn').onclick = record;
+  $$('#tagChips .chip[data-t]').forEach(function(b){ b.onclick = function(){
+    var t = b.dataset.t, tags = c.tags || (c.tags = []), i = tags.indexOf(t);
+    if (i >= 0) tags.splice(i, 1); else tags.push(t);
+    b.classList.toggle('on'); saveCur();
+  }; });
+  $('#addTag').onclick = function(){
+    var t = (prompt('新标签名称') || '').trim(); if (!t) return;
+    (c.customTags || (c.customTags = [])).push(t); (c.tags || (c.tags = [])).push(t); saveCur().then(render);
+  };
+  $('#noteInp').oninput = function(e){ S.note = e.target.value; };
+  $('#photoInp').onchange = function(e){
+    var f = e.target.files[0]; if (!f) return;
+    compressImg(f, 1280, 0.72).then(function(d){ S.pendingPhoto = d; toast('照片将附在 #' + nextIdx()); render(); });
+  };
+  if (S.floorImg) drawFloor($('#floorCv'), true);
+}
+function fixInfo(){
+  var el = $('#fixInfo'); if (!el) return;
+  if (!S.fix) { el.innerHTML = (S.gpsErr || '等待定位…') + (window.isSecureContext ? '' : '<br><span style="color:#dc2626">当前不是 HTTPS 页面，浏览器不会给定位。请用部署后的 https 地址打开。</span>'); return; }
+  var f = S.fix, last = null;
+  for (var i = S.points.length - 1; i >= 0; i--) if (S.points[i].lat != null) { last = S.points[i]; break; }
+  el.innerHTML = fmt(f.lat, 6) + ', ' + fmt(f.lon, 6) + '　±' + Math.round(f.acc) + ' m' +
+    (f.alt != null ? '　海拔 ' + Math.round(f.alt) + ' m' : '') +
+    (last ? '<br>距上一点约 ' + fmt(hav(last, f), 1) + ' m（GPS 误差大于半波长，仅供参考，以步数为准）' : '');
+}
+setInterval(function(){ if (S.tab === 'collect') fixInfo(); }, 3000);
+
+function key(k){
+  var i = S.active, v = S.vals[i] || '';
+  if (k === '⌫') v = v.slice(0, -1);
+  else if (k === 'C') v = '';
+  else if (k === '↓') { S.active = (i + 1) % S.cur.freqs.length; return render(); }
+  else if (k === '↺') return undoLast();
+  else if (k === '-') v = v[0] === '-' ? v.slice(1) : '-' + v;
+  else if (k === '.') { if (v.indexOf('.') < 0) v = (v === '' || v === '-' ? v + '0' : v) + '.'; }
+  else if (v.replace('-', '').length < 6) v += k;
+  S.vals[i] = v;
+  // 输入了一位小数后自动跳到下一个频点
+  if (/^-?\d+\.\d$/.test(v) && S.cur.freqs.length > 1 && i < S.cur.freqs.length - 1) S.active = i + 1;
+  render();
+}
+document.addEventListener('keydown', function(e){
+  if (S.tab !== 'collect' || !S.cur) return;
+  if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (/^[0-9.]$/.test(e.key)) key(e.key);
+  else if (e.key === '-') key('-');
+  else if (e.key === 'Backspace') key('⌫');
+  else if (e.key === 'Tab') { e.preventDefault(); key('↓'); }
+  else if (e.key === 'Enter') record();
+});
+
+function record(){
+  var c = S.cur, r = {}, any = false, out = [];
+  c.freqs.forEach(function(f, i){
+    var v = parseFloat(S.vals[i]);
+    if (!isNaN(v)) { r[fkey(f)] = v; any = true; if (v < 20 || v > 120) out.push(f + 'MHz'); }
+  });
+  if (!any) return toast('先输入读数');
+  if (out.length && !confirm(out.join('、') + ' 的读数超出仪器量程 20–120 dBμV，确定记录？')) return;
+  var fx = fixFresh() ? S.fix : null;
+  var p = {
+    id: uid(), sid: c.id, idx: nextIdx(), t: Date.now(), r: r,
+    lat: fx ? fx.lat : null, lon: fx ? fx.lon : null, acc: fx ? fx.acc : null, alt: fx ? fx.alt : null,
+    tags: (c.tags || []).slice(), note: S.note.trim(),
+    x: c.xy ? c.xy[0] : null, y: c.xy ? c.xy[1] : null, photoId: null
+  };
+  var job = Promise.resolve();
+  if (S.pendingPhoto) { p.photoId = 'ph_' + p.id; job = DB.put('blobs', { id: p.photoId, data: S.pendingPhoto }); }
+  job.then(function(){ return DB.put('points', p); }).then(function(){
+    S.points.push(p);
+    S.vals = c.freqs.map(function(){ return ''; }); S.active = 0; S.note = ''; S.pendingPhoto = null;
+    if (navigator.vibrate) navigator.vibrate(25);
+    toast('已记录 #' + p.idx + (fx ? '' : '（无定位）'), 900);
+    if (S.points.length === 50) toast('本测段已满 50 点 ✓', 2200);
+    render();
+  }).catch(function(e){ alert('保存失败：' + e); });
+}
+function undoLast(){
+  var p = S.points[S.points.length - 1]; if (!p) return toast('没有可撤销的点');
+  if (!confirm('删除 #' + p.idx + '（' + Object.keys(p.r).map(function(k){ return p.r[k]; }).join(' / ') + '）？')) return;
+  delPoint(p).then(function(){ toast('已撤销 #' + p.idx); render(); });
+}
+function delPoint(p){
+  return DB.del('points', p.id).then(function(){
+    if (p.photoId) DB.del('blobs', p.photoId);
+    S.points = S.points.filter(function(x){ return x.id !== p.id; });
+  });
+}
+
+/* ============ 图片压缩 ============ */
+function compressImg(file, maxSide, q){
+  return new Promise(function(res, rej){
+    var fr = new FileReader();
+    fr.onload = function(){
+      var im = new Image();
+      im.onload = function(){
+        var s = Math.min(1, maxSide / Math.max(im.width, im.height));
+        var cv = document.createElement('canvas'); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        res(cv.toDataURL('image/jpeg', q));
+      };
+      im.onerror = rej; im.src = fr.result;
+    };
+    fr.onerror = rej; fr.readAsDataURL(file);
+  });
+}
+
+/* ============ 画布 ============ */
+function prepCanvas(cv, hRatio, fixedH){
+  var w = cv.clientWidth || cv.parentNode.clientWidth, h = fixedH || Math.round(w * hRatio), dpr = window.devicePixelRatio || 1;
+  cv.style.height = h + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  return { g: g, w: w, h: h };
+}
+function rangeOf(vals){ var st = stats(vals); return st.n ? [st.min, st.max === st.min ? st.min + 1 : st.max] : [0, 1]; }
+
+function drawFloor(cv, interactive){
+  var im = S.floorImg, c = S.cur;
+  var k = prepCanvas(cv, im.height / im.width), g = k.g, w = k.w, h = k.h;
+  g.drawImage(im, 0, 0, w, h);
+  var f = fkey(c.freqs[S.viewF] || c.freqs[0]), rg = rangeOf(seriesOf(f));
+  S.points.forEach(function(p){
+    if (p.x == null) return;
+    var v = p.r[f];
+    g.beginPath(); g.arc(p.x * w, p.y * h, 5, 0, 7);
+    g.fillStyle = v == null ? '#94a3b8' : vcolor((v - rg[0]) / (rg[1] - rg[0])); g.fill();
+    g.lineWidth = 1; g.strokeStyle = '#fff'; g.stroke();
+  });
+  if (c.xy) {
+    g.beginPath(); g.arc(c.xy[0] * w, c.xy[1] * h, 10, 0, 7); g.lineWidth = 3; g.strokeStyle = '#dc2626'; g.stroke();
+    g.beginPath(); g.arc(c.xy[0] * w, c.xy[1] * h, 2, 0, 7); g.fillStyle = '#dc2626'; g.fill();
+  }
+  if (interactive) cv.onclick = function(e){
+    var b = cv.getBoundingClientRect();
+    c.xy = [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+    saveCur(); drawFloor(cv, true);
+  };
+}
+function drawSeries(cv, pts, f){
+  var k = prepCanvas(cv, 0, 180), g = k.g, w = k.w, h = k.h, L = 34, R = 8, T = 10, B = 22;
+  var vals = pts.map(function(p){ return p.r[f]; }), st = stats(vals);
+  if (!st.n) { g.fillStyle = '#94a3b8'; g.fillText('暂无数据', w / 2 - 20, h / 2); return; }
+  var lo = Math.floor(st.min - 2), hi = Math.ceil(st.max + 2), n = vals.length;
+  var X = function(i){ return L + (n < 2 ? 0.5 : i / (n - 1)) * (w - L - R); };
+  var Y = function(v){ return T + (1 - (v - lo) / (hi - lo)) * (h - T - B); };
+  g.fillStyle = 'rgba(31,95,209,.08)'; g.fillRect(L, Y(st.mean + st.sd), w - L - R, Y(st.mean - st.sd) - Y(st.mean + st.sd));
+  g.strokeStyle = '#e2e8f0'; g.fillStyle = '#94a3b8'; g.font = '10px sans-serif'; g.lineWidth = 1;
+  for (var j = 0; j <= 4; j++) { var v = lo + (hi - lo) * j / 4, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillText(v.toFixed(0), 4, y + 3); }
+  g.fillText('#' + pts[0].idx, L, h - 6); g.fillText('#' + pts[n - 1].idx, w - R - 24, h - 6);
+  g.setLineDash([4, 3]); g.strokeStyle = '#d97706'; g.beginPath(); g.moveTo(L, Y(st.mean)); g.lineTo(w - R, Y(st.mean)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#1f5fd1'; g.lineWidth = 1.6; g.beginPath(); var started = false;
+  vals.forEach(function(v, i){ if (v == null) { started = false; return; } if (!started) { g.moveTo(X(i), Y(v)); started = true; } else g.lineTo(X(i), Y(v)); });
+  g.stroke();
+}
+function drawHist(cv, vals){
+  var k = prepCanvas(cv, 0, 180), g = k.g, w = k.w, h = k.h, L = 10, R = 10, T = 10, B = 22;
+  var st = stats(vals);
+  if (st.n < 3) { g.fillStyle = '#94a3b8'; g.fillText('至少 3 个点', w / 2 - 24, h / 2); return; }
+  var bins = Math.max(5, Math.min(20, Math.round(Math.sqrt(st.n)))), lo = st.min - 0.5, hi = st.max + 0.5, bw = (hi - lo) / bins;
+  var cnt = new Array(bins).fill(0);
+  vals.forEach(function(v){ if (v == null) return; cnt[Math.min(bins - 1, Math.floor((v - lo) / bw))]++; });
+  var dens = cnt.map(function(c){ return c / (st.n * bw); });
+  var pk = 1 / (st.sd * Math.sqrt(2 * Math.PI) || 1), top = Math.max(Math.max.apply(null, dens), st.sd ? pk : 0) * 1.1;
+  var X = function(v){ return L + (v - lo) / (hi - lo) * (w - L - R); }, Y = function(d){ return T + (1 - d / top) * (h - T - B); };
+  g.fillStyle = 'rgba(31,95,209,.35)';
+  dens.forEach(function(d, i){ g.fillRect(X(lo + i * bw) + 1, Y(d), X(lo + (i + 1) * bw) - X(lo + i * bw) - 2, Y(0) - Y(d)); });
+  if (st.sd > 0) {
+    g.strokeStyle = '#dc2626'; g.lineWidth = 1.8; g.beginPath();
+    for (var x = 0; x <= 100; x++) { var v = lo + (hi - lo) * x / 100, d = pk * Math.exp(-0.5 * Math.pow((v - st.mean) / st.sd, 2)); x ? g.lineTo(X(v), Y(d)) : g.moveTo(X(v), Y(d)); }
+    g.stroke();
+  }
+  g.fillStyle = '#94a3b8'; g.font = '10px sans-serif';
+  g.fillText(lo.toFixed(1), L, h - 6); g.fillText(hi.toFixed(1), w - R - 24, h - 6);
+  g.fillText('红线：N(' + st.mean.toFixed(1) + ', ' + st.sd.toFixed(1) + '²)', w / 2 - 40, h - 6);
+}
+function drawTrack(cv, pts, f){
+  var k = prepCanvas(cv, 0.75), g = k.g, w = k.w, h = k.h, P = 16;
+  var gp = pts.filter(function(p){ return p.lat != null; });
+  if (!gp.length) { g.fillStyle = '#94a3b8'; g.fillText('没有带定位的点', w / 2 - 36, h / 2); return; }
+  var lat0 = gp[0].lat, lon0 = gp[0].lon, cl = Math.cos(lat0 * Math.PI / 180), M = 111320;
+  var xy = gp.map(function(p){ return [(p.lon - lon0) * M * cl, (p.lat - lat0) * M]; });
+  var xs = xy.map(function(a){ return a[0]; }), ys = xy.map(function(a){ return a[1]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  var span = Math.max(x1 - x0, y1 - y0, 10), s = Math.min((w - 2 * P) / span, (h - 2 * P) / span);
+  var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  var X = function(x){ return w / 2 + (x - cx) * s; }, Y = function(y){ return h / 2 - (y - cy) * s; };
+  var rg = rangeOf(gp.map(function(p){ return p.r[f]; }));
+  g.strokeStyle = '#cbd5e1'; g.lineWidth = 1; g.beginPath();
+  xy.forEach(function(a, i){ i ? g.lineTo(X(a[0]), Y(a[1])) : g.moveTo(X(a[0]), Y(a[1])); }); g.stroke();
+  gp.forEach(function(p, i){
+    var v = p.r[f]; g.beginPath(); g.arc(X(xy[i][0]), Y(xy[i][1]), 4.5, 0, 7);
+    g.fillStyle = v == null ? '#94a3b8' : vcolor((v - rg[0]) / (rg[1] - rg[0])); g.fill();
+  });
+  // 比例尺
+  var bar = Math.pow(10, Math.floor(Math.log10(span / 3))); g.strokeStyle = '#475569'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(P, h - 10); g.lineTo(P + bar * s, h - 10); g.stroke();
+  g.fillStyle = '#475569'; g.font = '10px sans-serif'; g.fillText(bar + ' m', P, h - 14); g.fillText('N↑', w - 22, 14);
+}
+
+/* ============ 数据页 ============ */
+function renderData(m){
+  var c = S.cur, f = c.freqs[S.viewF] || c.freqs[0], fk = fkey(f), st = stats(seriesOf(f));
+  var h = '<div class="card"><h2>' + esc(c.site) + ' · ' + esc(c.scene) + '<span class="muted">' + S.points.length + ' 点</span></h2>';
+  if (c.freqs.length > 1) h += '<div class="seg" id="fSeg" style="margin-bottom:8px">' + c.freqs.map(function(x, i){ return '<button data-i="' + i + '" class="' + (i === S.viewF ? 'on' : '') + '">' + x + ' MHz</button>'; }).join('') + '</div>';
+  h += '<div class="stats"><div><b>' + st.n + '</b><span>样本数</span></div><div><b>' + fmt(st.mean) + '</b><span>均值 dBμV</span></div><div><b>' + fmt(st.sd, 2) + '</b><span>标准差 dB</span></div>' +
+       '<div><b>' + fmt(st.min) + '</b><span>最小</span></div><div><b>' + fmt(st.med) + '</b><span>中位数</span></div><div><b>' + fmt(st.max) + '</b><span>最大</span></div></div>' +
+       '<div class="muted" style="margin-top:6px">均值折合 ' + (st.n ? fmt(st.mean - Z75, 1) : '—') + ' dBm（75Ω：dBm = dBμV − 108.75）</div></div>';
+  h += '<div class="card"><div class="seg" id="cSeg" style="margin-bottom:8px">' +
+       [['series','序列'],['hist','直方图'],['track','轨迹'],['floor','平面图']].map(function(a){ return '<button data-c="' + a[0] + '" class="' + (S.chart === a[0] ? 'on' : '') + '">' + a[1] + '</button>'; }).join('') +
+       '</div><canvas id="chartCv"></canvas><div id="chartLg"></div></div>';
+  h += '<div class="card"><h2>记录（新→旧）<span class="muted">点击编辑</span></h2><div class="list">';
+  for (var i = S.points.length - 1; i >= 0; i--) {
+    var p = S.points[i], prev = S.points[i - 1], d = (prev && p.lat != null && prev.lat != null) ? hav(prev, p) : null;
+    h += '<div class="item" data-id="' + p.id + '"><div class="n">#' + p.idx + '</div><div class="m"><div class="vals">' +
+         c.freqs.map(function(x){ return fmt(p.r[fkey(x)]); }).join(' / ') + '</div><div class="t">' + tstr(p.t) +
+         (p.acc != null ? ' · ±' + Math.round(p.acc) + 'm' : ' · 无定位') + (d != null ? ' · Δ' + d.toFixed(1) + 'm' : '') +
+         (p.tags.length ? ' · ' + esc(p.tags.join('/')) : '') + (p.note ? ' · ' + esc(p.note) : '') + '</div></div>' +
+         (p.photoId ? '<span>📷</span>' : '') + '</div>';
+  }
+  h += S.points.length ? '' : '<div class="muted">暂无</div>';
+  h += '</div></div>';
+  m.innerHTML = h;
+
+  if ($('#fSeg')) $$('#fSeg button').forEach(function(b){ b.onclick = function(){ S.viewF = +b.dataset.i; render(); }; });
+  $$('#cSeg button').forEach(function(b){ b.onclick = function(){ S.chart = b.dataset.c; render(); }; });
+  var cv = $('#chartCv'), lg = $('#chartLg');
+  if (S.chart === 'series') { drawSeries(cv, S.points.filter(function(p){ return p.r[fk] != null; }), fk); lg.innerHTML = '<div class="muted" style="margin-top:4px">蓝线：读数；橙虚线：均值；浅蓝带：±σ</div>'; }
+  else if (S.chart === 'hist') drawHist(cv, seriesOf(f));
+  else if (S.chart === 'track') { drawTrack(cv, S.points, fk); lg.innerHTML = '<div class="legend"><span>低</span><span>GPS 轨迹（本地米制投影）</span><span>高</span></div><div class="cbar"></div>'; }
+  else if (S.floorImg) { drawFloor(cv, false); lg.innerHTML = '<div class="legend"><span>低</span><span></span><span>高</span></div><div class="cbar"></div>'; }
+  else { prepCanvas(cv, 0, 60); lg.innerHTML = '<div class="muted">这个测段没有平面图。在“测段”页编辑可上传。</div>'; }
+  $$('.item[data-id]').forEach(function(el){ el.onclick = function(){ openPointEditor(el.dataset.id); }; });
+}
+
+function openPointEditor(id){
+  var p = S.points.filter(function(x){ return x.id === id; })[0], c = S.cur; if (!p) return;
+  var h = '<h3>编辑 #' + p.idx + '</h3><div class="muted">' + tstr(p.t, true) + (p.lat != null ? '<br>' + fmt(p.lat, 6) + ', ' + fmt(p.lon, 6) + ' ±' + Math.round(p.acc) + 'm' : '') + '</div>';
+  c.freqs.forEach(function(f){ h += '<label class="f">' + f + ' MHz (dBμV)</label><input class="inp" type="number" step="0.1" inputmode="decimal" data-f="' + fkey(f) + '" value="' + (p.r[fkey(f)] != null ? p.r[fkey(f)] : '') + '">'; });
+  h += '<label class="f">标签（用 / 分隔）</label><input class="inp" id="peTags" value="' + esc(p.tags.join('/')) + '">';
+  h += '<label class="f">备注</label><input class="inp" id="peNote" value="' + esc(p.note) + '">';
+  h += '<div id="pePh" style="margin-top:8px"></div>';
+  h += '<div class="row" style="margin-top:12px"><button class="btn red" id="peDel">删除</button><span class="grow"></span><button class="btn ghost" id="peX">取消</button><button class="btn solid" id="peOk">保存</button></div>';
+  var sh = sheet(h);
+  if (p.photoId) DB.get('blobs', p.photoId).then(function(b){ if (b) $('#pePh').innerHTML = '<img src="' + b.data + '" style="width:100%;border-radius:10px">'; });
+  $('#peX').onclick = sh.close;
+  $('#peDel').onclick = function(){ if (confirm('删除 #' + p.idx + '？')) delPoint(p).then(function(){ sh.close(); render(); }); };
+  $('#peOk').onclick = function(){
+    $$('input[data-f]', sh.el).forEach(function(i){ var v = parseFloat(i.value); if (isNaN(v)) delete p.r[i.dataset.f]; else p.r[i.dataset.f] = v; });
+    p.tags = $('#peTags').value.split('/').map(function(s){ return s.trim(); }).filter(Boolean);
+    p.note = $('#peNote').value.trim();
+    DB.put('points', p).then(function(){ sh.close(); render(); toast('已保存'); });
+  };
+}
+function sheet(html){
+  var mk = document.createElement('div'); mk.className = 'mask';
+  mk.innerHTML = '<div class="sheet">' + html + '</div>';
+  document.body.appendChild(mk);
+  var api = { el: mk, close: function(){ mk.remove(); } };
+  mk.addEventListener('click', function(e){ if (e.target === mk) api.close(); });
+  return api;
+}
+
+/* ============ 测段页 ============ */
+function renderSessions(m){
+  var h = '<div class="card"><h2>测段 <button class="btn sm solid" id="newS">＋ 新建</button></h2>';
+  S.sessions.forEach(function(s){
+    var on = S.cur && s.id === S.cur.id;
+    h += '<div class="sess' + (on ? ' on' : '') + '" data-id="' + s.id + '"><div class="row"><div class="grow"><b>' + esc(s.site) + '</b> · ' + esc(s.scene) +
+         (s.building ? ' · ' + esc(s.building) : '') + (s.floor ? ' · ' + esc(s.floor) : '') +
+         '<div class="muted">' + s.freqs.join(' / ') + ' MHz · ' + tstr(s.created, true) + (s.operator ? ' · ' + esc(s.operator) : '') + '</div></div>' +
+         (on ? '<span class="pill ok" style="color:#fff">当前</span>' : '') + '</div>' +
+         '<div class="row" style="margin-top:8px;gap:6px">' + (on ? '' : '<button class="btn sm" data-act="use">切换到此</button>') +
+         '<button class="btn sm ghost" data-act="edit">编辑</button><button class="btn sm ghost" data-act="dup">复制设置新建</button>' +
+         '<span class="grow"></span><button class="btn sm red" data-act="del">删除</button></div></div>';
+  });
+  h += '</div>' + helpCard();
+  m.innerHTML = h;
+  $('#newS').onclick = function(){ openSessionForm(null); };
+  $$('.sess').forEach(function(el){
+    var s = S.sessions.filter(function(x){ return x.id === el.dataset.id; })[0];
+    $$('button[data-act]', el).forEach(function(b){ b.onclick = function(){
+      var a = b.dataset.act;
+      if (a === 'use') setCur(s).then(function(){ S.tab = 'collect'; render(); });
+      else if (a === 'edit') openSessionForm(s);
+      else if (a === 'dup') openSessionForm(s, true);
+      else if (a === 'del') delSession(s);
+    }; });
+  });
+}
+function delSession(s){
+  DB.bySid(s.id).then(function(ps){
+    if (!confirm('删除测段「' + s.site + ' · ' + s.scene + '」及其 ' + ps.length + ' 个点？建议先导出备份。')) return;
+    return Promise.all(ps.map(function(p){ return DB.del('points', p.id).then(function(){ if (p.photoId) return DB.del('blobs', p.photoId); }); }))
+      .then(function(){ if (s.floorplanId) return DB.del('blobs', s.floorplanId); })
+      .then(function(){ return DB.del('sessions', s.id); })
+      .then(function(){ S.sessions = S.sessions.filter(function(x){ return x.id !== s.id; }); return setCur(S.cur && S.cur.id === s.id ? S.sessions[0] || null : S.cur); })
+      .then(function(){ render(); toast('已删除'); });
+  });
+}
+function openSessionForm(s, dup){
+  var isNew = !s || dup, v = s || { site: localStorage.getItem('lab4.lastSite') || '', scene: SCENES[0], freqs: [103.3], operator: localStorage.getItem('lab4.op') || '' };
+  var h = '<h3>' + (isNew ? '新建测段' : '编辑测段') + '</h3>' +
+    '<label class="f">地点 *（如 综合教学楼 / 观光塔方向 3km 点）</label><input class="inp" id="sfSite" value="' + esc(v.site) + '">' +
+    '<label class="f">场景</label><select class="inp" id="sfScene">' + SCENES.map(function(x){ return '<option' + (x === v.scene ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
+    '<div class="grid2"><div><label class="f">楼栋/路段</label><input class="inp" id="sfBld" value="' + esc(v.building || '') + '"></div>' +
+    '<div><label class="f">楼层</label><input class="inp" id="sfFloor" placeholder="如 3F / B1 / 室外" value="' + esc(v.floor || '') + '"></div></div>' +
+    '<label class="f">频点 MHz *（多个用逗号分隔，如 103.3, 538）</label><input class="inp" id="sfFreq" inputmode="decimal" value="' + esc(v.freqs.join(', ')) + '">' +
+    '<label class="f">频点备注（可选，与频点一一对应，如 交通广播, DTMB-24）</label><input class="inp" id="sfFlab" value="' + esc((v.flabels || []).join(', ')) + '">' +
+    '<div class="grid2"><div><label class="f">测量人</label><input class="inp" id="sfOp" value="' + esc(v.operator || '') + '"></div>' +
+    '<div><label class="f">天气</label><input class="inp" id="sfWx" placeholder="晴 / 阴 / 雨" value="' + esc(v.weather || '') + '"></div></div>' +
+    '<label class="f">备注（门窗状态、建筑结构、天线朝向…）</label><textarea class="inp" id="sfNote">' + esc(v.note || '') + '</textarea>' +
+    '<label class="f">室内平面图（可选，拍照或截图都行，之后点图定位）</label><input type="file" accept="image/*" id="sfImg" class="inp">' +
+    (s && s.floorplanId && !dup ? '<div class="muted">已有平面图，重新选择会替换</div>' : '') +
+    '<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn ghost" id="sfX">取消</button><button class="btn solid" id="sfOk">' + (isNew ? '创建并开始' : '保存') + '</button></div>';
+  var sh = sheet(h);
+  $('#sfX').onclick = sh.close;
+  $('#sfOk').onclick = function(){
+    var site = $('#sfSite').value.trim();
+    var freqs = $('#sfFreq').value.split(/[,，\s]+/).map(parseFloat).filter(function(x){ return !isNaN(x) && x > 0; });
+    if (!site) return toast('请填地点');
+    if (!freqs.length) return toast('请填至少一个频点');
+    var bad = freqs.filter(function(f){ return f < 47 || f > 870; });
+    if (bad.length && !confirm(bad.join('、') + ' MHz 不在 MS9802Q 的 47–870 MHz 范围内，仍然使用？')) return;
+    var o = isNew ? { id: uid(), created: Date.now(), tags: [], customTags: (s && s.customTags) || [] } : s;
+    if (!isNew && s.freqs.join() !== freqs.join() && S.points.length && s.id === (S.cur && S.cur.id)) {
+      if (!confirm('修改频点后，已记录点中被删掉的频点数据仍保留在导出里，但界面不再显示。继续？')) return;
+    }
+    o.site = site; o.scene = $('#sfScene').value; o.building = $('#sfBld').value.trim(); o.floor = $('#sfFloor').value.trim();
+    o.freqs = freqs; o.flabels = $('#sfFlab').value.split(/[,，]/).map(function(x){ return x.trim(); });
+    o.operator = $('#sfOp').value.trim(); o.weather = $('#sfWx').value.trim(); o.note = $('#sfNote').value.trim();
+    if (dup) { o.floorplanId = s.floorplanId || null; }
+    localStorage.setItem('lab4.lastSite', site); localStorage.setItem('lab4.op', o.operator);
+    var file = $('#sfImg').files[0], job = Promise.resolve();
+    if (file) job = compressImg(file, 1600, 0.8).then(function(d){
+      o.floorplanId = 'fp_' + uid(); o.xy = null; return DB.put('blobs', { id: o.floorplanId, data: d });
+    });
+    job.then(function(){ return DB.put('sessions', o); }).then(function(){
+      if (isNew) S.sessions.unshift(o);
+      sh.close();
+      return setCur(o);
+    }).then(function(){ S.tab = 'collect'; render(); toast(isNew ? '测段已创建' : '已保存'); });
+  };
+}
+
+/* ============ 导出页 ============ */
+function renderExport(m){
+  var h = '';
+  if (isWeChat()) h += '<div class="warnbox">微信内置浏览器不能直接下载文件。请点右上角「…」→「在浏览器打开」后再导出；或用下方「复制 CSV」粘贴到备忘录/QQ 发给自己。<b>测量本身在微信里可以正常用</b>，但数据存在微信浏览器里，换浏览器打开会看不到，请在同一个地方采集和导出。</div>';
+  h += '<div class="card"><h2>导出</h2><div class="muted" style="margin-bottom:8px">CSV 为“长表”：每行 = 一个点 × 一个频点，Excel / MATLAB / Python 都能直接读。坐标同时给 WGS-84（ArcGIS/QGIS 用）和 GCJ-02（高德/腾讯地图用）。</div>' +
+    '<div class="seg" id="scopeSeg" style="margin-bottom:10px"><button data-s="cur" class="on">当前测段</button><button data-s="all">全部测段</button></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+    '<button class="btn solid" id="exCsv">下载 CSV</button><button class="btn" id="exCopy">复制 CSV</button>' +
+    '<button class="btn" id="exGeo">GeoJSON（GIS）</button><button class="btn" id="exJson">完整备份 JSON<br><span class="muted">含照片和平面图</span></button>' +
+    '</div></div>';
+  h += '<div class="card"><h2>导入 / 合并</h2><div class="muted" style="margin-bottom:8px">把队友手机导出的“完整备份 JSON”导进来，两部手机的数据就合并在一起（同一 id 会覆盖）。</div>' +
+    '<input type="file" accept=".json,application/json" id="imJson" class="inp"></div>';
+  h += '<div class="card"><h2>存储</h2><div class="muted" id="stoInfo">计算中…</div>' +
+    '<div class="muted" style="margin-top:6px">数据只存在本机浏览器里，<b>清除浏览器数据会丢失</b>。每测完一段就导出一次备份。</div>' +
+    '<div class="muted" style="margin-top:6px">版本 ' + APP_VER + '</div></div>';
+  m.innerHTML = h;
+  var scope = 'cur';
+  $$('#scopeSeg button').forEach(function(b){ b.onclick = function(){ scope = b.dataset.s; $$('#scopeSeg button').forEach(function(x){ x.classList.toggle('on', x === b); }); }; });
+  if (!S.cur) { $$('#scopeSeg button')[1].click(); }
+  $('#exCsv').onclick = function(){ gather(scope).then(function(d){ save(csvOf(d), fname(d, scope, 'csv'), 'text/csv'); }); };
+  $('#exCopy').onclick = function(){ gather(scope).then(function(d){ copyText(csvOf(d).replace(/^\ufeff/, '')); }); };
+  $('#exGeo').onclick = function(){ gather(scope).then(function(d){ save(geoOf(d), fname(d, scope, 'geojson'), 'application/geo+json'); }); };
+  $('#exJson').onclick = function(){ gather(scope, true).then(function(d){ save(JSON.stringify(d), fname(d, scope, 'json'), 'application/json'); }); };
+  $('#imJson').onchange = function(e){ var f = e.target.files[0]; if (f) importJson(f); };
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function(q){
+    $('#stoInfo').textContent = '已用约 ' + (q.usage / 1048576).toFixed(1) + ' MB' + (q.quota ? ' / 可用 ' + (q.quota / 1048576).toFixed(0) + ' MB' : '');
+    if (navigator.storage.persist) navigator.storage.persist();
+  }); else $('#stoInfo').textContent = '—';
+}
+function gather(scope, withBlobs){
+  var ss = scope === 'all' ? S.sessions.slice() : (S.cur ? [S.cur] : []);
+  return Promise.all(ss.map(function(s){ return DB.bySid(s.id); })).then(function(lists){
+    var pts = [].concat.apply([], lists).sort(function(a, b){ return a.t - b.t; });
+    var out = { app: 'lab4-fieldstrength', ver: APP_VER, exported: Date.now(), sessions: ss, points: pts };
+    if (!withBlobs) return out;
+    var ids = ss.map(function(s){ return s.floorplanId; }).concat(pts.map(function(p){ return p.photoId; })).filter(Boolean);
+    return Promise.all(ids.map(function(id){ return DB.get('blobs', id); })).then(function(bs){ out.blobs = bs.filter(Boolean); return out; });
+  });
+}
+function fname(d, scope, ext){
+  var dt = new Date(), ds = dt.getFullYear() + pad2(dt.getMonth() + 1) + pad2(dt.getDate()) + '-' + pad2(dt.getHours()) + pad2(dt.getMinutes());
+  var nm = scope === 'all' ? '全部' : (d.sessions[0] ? d.sessions[0].site + '_' + (d.sessions[0].floor || d.sessions[0].scene) : '空');
+  return '场强_' + nm.replace(/[\\/:*?"<>|\s]+/g, '-') + '_' + ds + '.' + ext;
+}
+function csvCell(v){ v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function csvOf(d){
+  var head = ['测段ID','地点','场景','楼栋/路段','楼层','测量人','天气','测段备注','序号','时间','频率MHz','频点备注','电平dBμV','电平dBm(75Ω)','波长m',
+              '纬度WGS84','经度WGS84','纬度GCJ02','经度GCJ02','定位精度m','GPS海拔m','平面图x','平面图y','标签','点备注','有照片'];
+  var smap = {}; d.sessions.forEach(function(s){ smap[s.id] = s; });
+  var rows = [head.join(',')];
+  d.points.forEach(function(p){
+    var s = smap[p.sid] || {}, g = p.lat != null ? wgs2gcj(p.lat, p.lon) : [null, null];
+    Object.keys(p.r).sort(function(a, b){ return a - b; }).forEach(function(fk){
+      var fi = (s.freqs || []).map(fkey).indexOf(fk), v = p.r[fk];
+      rows.push([s.id, s.site, s.scene, s.building, s.floor, s.operator, s.weather, s.note, p.idx, tstr(p.t, true), fk,
+        fi >= 0 && s.flabels ? s.flabels[fi] : '', v, (v - Z75).toFixed(2), (C0 / fk).toFixed(3),
+        p.lat != null ? p.lat.toFixed(7) : '', p.lon != null ? p.lon.toFixed(7) : '', g[0] != null ? g[0].toFixed(7) : '', g[1] != null ? g[1].toFixed(7) : '',
+        p.acc != null ? Math.round(p.acc) : '', p.alt != null ? Math.round(p.alt) : '',
+        p.x != null ? p.x.toFixed(4) : '', p.y != null ? p.y.toFixed(4) : '', p.tags.join('/'), p.note, p.photoId ? '是' : ''].map(csvCell).join(','));
+    });
+  });
+  return '\ufeff' + rows.join('\r\n');
+}
+function geoOf(d){
+  var smap = {}; d.sessions.forEach(function(s){ smap[s.id] = s; });
+  return JSON.stringify({ type: 'FeatureCollection', crs: { type: 'name', properties: { name: 'EPSG:4326' } },
+    features: d.points.filter(function(p){ return p.lat != null; }).map(function(p){
+      var s = smap[p.sid] || {}, props = { session: s.site, scene: s.scene, building: s.building, floor: s.floor, idx: p.idx, time: tstr(p.t, true), acc_m: p.acc, tags: p.tags.join('/'), note: p.note };
+      Object.keys(p.r).forEach(function(fk){ props['f' + fk.replace('.', '_') + '_dBuV'] = p.r[fk]; });
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat].concat(p.alt != null ? [p.alt] : []) }, properties: props };
+    }) });
+}
+function save(text, name, mime){
+  var blob = new Blob([text], { type: mime + ';charset=utf-8' });
+  try {
+    var file = new File([blob], name, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      navigator.share({ files: [file], title: name }).catch(function(){ dl(blob, name); });
+      return;
+    }
+  } catch (e) {}
+  dl(blob, name);
+}
+function dl(blob, name){
+  if (isWeChat()) return toast('微信内无法下载，请在浏览器打开或用“复制 CSV”', 2600);
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('已导出 ' + name);
+}
+function copyText(t){
+  function fallback(){
+    var sh = sheet('<h3>长按全选复制</h3><textarea class="inp" style="height:50vh;font-size:11px" readonly>' + esc(t) + '</textarea><div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn solid" id="cpX">完成</button></div>');
+    $('#cpX').onclick = sh.close; var ta = $('textarea', sh.el); ta.focus(); ta.select();
+  }
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(function(){ toast('已复制 ' + (t.split('\n').length - 1) + ' 行'); }, fallback);
+  else fallback();
+}
+function importJson(file){
+  var fr = new FileReader();
+  fr.onload = function(){
+    var d; try { d = JSON.parse(fr.result); } catch (e) { return alert('不是有效的 JSON'); }
+    if (d.app !== 'lab4-fieldstrength') return alert('不是本工具导出的备份');
+    if (!confirm('导入 ' + d.sessions.length + ' 个测段、' + d.points.length + ' 个点？')) return;
+    var all = [];
+    (d.blobs || []).forEach(function(b){ all.push(DB.put('blobs', b)); });
+    d.sessions.forEach(function(s){ all.push(DB.put('sessions', s)); });
+    d.points.forEach(function(p){ all.push(DB.put('points', p)); });
+    Promise.all(all).then(loadAll).then(function(){ render(); toast('导入完成'); }).catch(function(e){ alert('导入失败：' + e); });
+  };
+  fr.readAsText(file);
+}
+
+/* ============ 启动 ============ */
+$$('nav button').forEach(function(b){ b.onclick = function(){ S.tab = b.dataset.tab; render(); window.scrollTo(0, 0); }; });
+$('#wakeBtn').onclick = function(){ S.wakeWanted = !S.wake; toggleWake(); };
+window.addEventListener('resize', function(){ if (S.tab !== 'sessions' && S.tab !== 'export') render(); });
+DB.open().then(loadAll).then(function(){ render(); startGPS(); gpsPill(); })
+  .catch(function(e){ $('#main').innerHTML = '<div class="card warnbox">本地数据库打开失败：' + esc(e) + '<br>请关闭无痕/隐私模式后重试。</div>'; });
+if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+</body>
+</html>
