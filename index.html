@@ -135,7 +135,8 @@ canvas{display:block;width:100%;border-radius:10px;background:#f8fafc;touch-acti
 <script>
 'use strict';
 /* ============ 常量 ============ */
-var APP_VER = '1.0.0';
+var APP_VER = '1.1.0';
+var MODEL_URL = 'https://sestinaowo.github.io/fieldstrength-model/';   // 三维模型地址，部署后填这里
 var C0 = 299.792458; // c / 1e6, 用于 λ(m) = C0 / f(MHz)
 var SCENES = ['室外-开阔地','室外-绕楼一周','室外-道路/街区','室外-山地/坡道','室外-滨海','室内-走廊','室内-房间','室内-楼梯/电梯','地下空间','车内','其他'];
 var TAGS = ['东侧','南侧','西侧','北侧','靠窗','墙角','房间中央','门口','走廊','楼梯口','电梯内','门开','门关','窗开','窗关','视距(见塔)','建筑遮挡','树木遮挡','行人经过','车辆经过','读数跳动大'];
@@ -723,6 +724,7 @@ function renderExport(m){
   var h = '';
   if (isWeChat()) h += '<div class="warnbox">微信内置浏览器不能直接下载文件。请点右上角「…」→「在浏览器打开」后再导出；或用下方「复制 CSV」粘贴到备忘录/QQ 发给自己。<b>测量本身在微信里可以正常用</b>，但数据存在微信浏览器里，换浏览器打开会看不到，请在同一个地方采集和导出。</div>';
   h += '<div class="card"><h2>导出</h2><div class="muted" style="margin-bottom:8px">CSV 为“长表”：每行 = 一个点 × 一个频点，Excel / MATLAB / Python 都能直接读。坐标同时给 WGS-84（ArcGIS/QGIS 用）和 GCJ-02（高德/腾讯地图用）。</div>' +
+    '<div class="muted" style="margin-bottom:10px;padding:8px;background:#f5f8ff;border-radius:8px">导出的 CSV 可以直接拖进<a href="' + MODEL_URL + '" target="_blank" style="color:#0b3d91;font-weight:600">三维模型</a>，按楼层层高和平面位置摆点。<b>前提</b>：测段里的平面图要用图书馆官网那张整图（不要裁切），模型是按同一张图描的轮廓。</div>' +
     '<div class="seg" id="scopeSeg" style="margin-bottom:10px"><button data-s="cur" class="on">当前测段</button><button data-s="all">全部测段</button></div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
     '<button class="btn solid" id="exCsv">下载 CSV</button><button class="btn" id="exCopy">复制 CSV</button>' +
