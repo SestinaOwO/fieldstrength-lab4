@@ -135,7 +135,7 @@ canvas{display:block;width:100%;border-radius:10px;background:#f8fafc;touch-acti
 <script>
 'use strict';
 /* ============ 常量 ============ */
-var APP_VER = '1.1.0';
+var APP_VER = '1.2.0';
 var MODEL_URL = 'https://sestinaowo.github.io/fieldstrength-model/';   // 三维模型地址，部署后填这里
 var C0 = 299.792458; // c / 1e6, 用于 λ(m) = C0 / f(MHz)
 var SCENES = ['室外-开阔地','室外-绕楼一周','室外-道路/街区','室外-山地/坡道','室外-滨海','室内-走廊','室内-房间','室内-楼梯/电梯','地下空间','车内','其他'];
@@ -293,6 +293,11 @@ function setCur(sess){
   S.vals = sess.freqs.map(function(){ return ''; }); S.active = 0;
   return DB.bySid(sess.id).then(function(ps){
     S.points = ps.sort(function(a, b){ return a.idx - b.idx; });
+    if (sess.plan && sess.plan.length && !sess.planCurrent) {
+      var done = new Set(S.points.map(function(p){return p.planId;}));
+      var next = sess.plan.find(function(p){return !done.has(p.id);});
+      selectPlanPoint(sess, next ? next.id : null);
+    }
     if (!sess.floorplanId) return;
     return DB.get('blobs', sess.floorplanId).then(function(b){
       if (!b) return;
@@ -301,6 +306,11 @@ function setCur(sess){
   });
 }
 function saveCur(){ return DB.put('sessions', S.cur); }
+function selectPlanPoint(session, id){
+  var p = (session.plan || []).find(function(p){return p.id === id;});
+  session.planCurrent = p ? p.id : null;
+  session.xy = p ? [p.x, p.y] : null;
+}
 function nextIdx(){ return S.points.length ? S.points[S.points.length - 1].idx + 1 : 1; }
 function seriesOf(f){ var k = fkey(f); return S.points.map(function(p){ return p.r[k]; }).filter(function(v){ return v != null; }); }
 
@@ -338,6 +348,13 @@ function renderCollect(m){
        '<span>已测 <b>' + S.points.length + '</b> / 50</span></div>' +
        '<div style="text-align:right"><div class="muted">下一点</div><div class="idx">#' + n + '</div></div></div></div>';
 
+  if (c.plan && c.plan.length) {
+    var completed = new Set(S.points.map(function(p){return p.planId;}).filter(Boolean));
+    h += '<div class="card"><h2>计划点 · ' + completed.size + ' / ' + c.plan.length + '</h2><select class="inp" id="planSelect">' +
+      '<option value=""' + (!c.planCurrent ? ' selected' : '') + '>请选择计划点 / 已完成</option>' +
+      c.plan.map(function(p){return '<option value="' + esc(p.id) + '"' + (c.planCurrent === p.id ? ' selected' : '') + '>' + (completed.has(p.id) ? '✓ ' : '') + '#' + p.seq + ' · ' + esc(p.id) + ' · 距起点 ' + Number(p.distance).toFixed(2) + ' m</option>';}).join('') +
+      '</select><p class="muted">红圈是当前计划位置。到达该位置后再记录；可点图修正实际位置。记录后自动选择下一个未测计划点。</p></div>';
+  }
   h += '<div class="card"><div class="fields">';
   c.freqs.forEach(function(f, i){
     var st = stats(seriesOf(f)), v = S.vals[i];
@@ -375,6 +392,7 @@ function renderCollect(m){
   $$('.field', m).forEach(function(el){ el.onclick = function(){ S.active = +el.dataset.fi; renderCollect(m); }; });
   $$('.pad button', m).forEach(function(b){ b.onclick = function(){ key(b.dataset.k); }; });
   $('#recBtn').onclick = record;
+  if ($('#planSelect')) $('#planSelect').onchange = function(){ selectPlanPoint(c, this.value); saveCur().then(render); };
   $$('#tagChips .chip[data-t]').forEach(function(b){ b.onclick = function(){
     var t = b.dataset.t, tags = c.tags || (c.tags = []), i = tags.indexOf(t);
     if (i >= 0) tags.splice(i, 1); else tags.push(t);
@@ -433,18 +451,29 @@ function record(){
     if (!isNaN(v)) { r[fkey(f)] = v; any = true; if (v < 20 || v > 120) out.push(f + 'MHz'); }
   });
   if (!any) return toast('先输入读数');
+  if (c.plan && c.plan.length && c.freqs.some(function(f){return r[fkey(f)] == null;})) return toast('计划点请录完所有频点，再点击记录');
+  if (c.plan && c.plan.length && !c.planCurrent) return toast('计划已完成，请先选择需要补测的计划点');
+  if (c.planCurrent && S.points.some(function(p){return p.planId === c.planCurrent;}) && !confirm('这个计划点已经记录过，仍要重复测量？')) return;
   if (out.length && !confirm(out.join('、') + ' 的读数超出仪器量程 20–120 dBμV，确定记录？')) return;
   var fx = fixFresh() ? S.fix : null;
   var p = {
     id: uid(), sid: c.id, idx: nextIdx(), t: Date.now(), r: r,
     lat: fx ? fx.lat : null, lon: fx ? fx.lon : null, acc: fx ? fx.acc : null, alt: fx ? fx.alt : null,
     tags: (c.tags || []).slice(), note: S.note.trim(),
-    x: c.xy ? c.xy[0] : null, y: c.xy ? c.xy[1] : null, photoId: null
+    x: c.xy ? c.xy[0] : null, y: c.xy ? c.xy[1] : null, photoId: null,
+    planId: c.planCurrent || '', positionKind: c.planMeta ? c.planMeta.kind : 'indoor',
+    elevation: c.planMeta ? c.planMeta.elevation : null
   };
   var job = Promise.resolve();
   if (S.pendingPhoto) { p.photoId = 'ph_' + p.id; job = DB.put('blobs', { id: p.photoId, data: S.pendingPhoto }); }
   job.then(function(){ return DB.put('points', p); }).then(function(){
     S.points.push(p);
+    if (c.plan && c.plan.length) {
+      var done = new Set(S.points.map(function(q){return q.planId;}));
+      var next = c.plan.find(function(q){return !done.has(q.id);});
+      selectPlanPoint(c, next ? next.id : null);
+      saveCur().catch(function(){ toast('计划进度保存失败，请导出备份'); });
+    }
     S.vals = c.freqs.map(function(){ return ''; }); S.active = 0; S.note = ''; S.pendingPhoto = null;
     if (navigator.vibrate) navigator.vibrate(25);
     toast('已记录 #' + p.idx + (fx ? '' : '（无定位）'), 900);
@@ -461,6 +490,10 @@ function delPoint(p){
   return DB.del('points', p.id).then(function(){
     if (p.photoId) DB.del('blobs', p.photoId);
     S.points = S.points.filter(function(x){ return x.id !== p.id; });
+    if (S.cur && S.cur.plan && S.cur.plan.length) {
+      selectPlanPoint(S.cur, p.planId || S.cur.planCurrent);
+      return saveCur();
+    }
   });
 }
 
@@ -503,11 +536,18 @@ function drawFloor(cv, interactive){
     g.fillStyle = v == null ? '#94a3b8' : vcolor((v - rg[0]) / (rg[1] - rg[0])); g.fill();
     g.lineWidth = 1; g.strokeStyle = '#fff'; g.stroke();
   });
+  if (c.plan && c.plan.length) {
+    c.plan.forEach(function(p){
+      g.beginPath(); g.arc(p.x*w, p.y*h, 3, 0, 7); g.strokeStyle='#be185d'; g.lineWidth=1; g.stroke();
+      g.font='10px sans-serif'; g.fillStyle='#9d174d'; g.fillText(p.seq, p.x*w+4, p.y*h-4);
+    });
+  }
   if (c.xy) {
     g.beginPath(); g.arc(c.xy[0] * w, c.xy[1] * h, 10, 0, 7); g.lineWidth = 3; g.strokeStyle = '#dc2626'; g.stroke();
     g.beginPath(); g.arc(c.xy[0] * w, c.xy[1] * h, 2, 0, 7); g.fillStyle = '#dc2626'; g.fill();
   }
   if (interactive) cv.onclick = function(e){
+    if (c.plan && c.plan.length && !c.planCurrent) return toast('请先选择需要补测的计划点');
     var b = cv.getBoundingClientRect();
     c.xy = [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
     saveCur(); drawFloor(cv, true);
@@ -730,7 +770,7 @@ function renderExport(m){
     '<button class="btn solid" id="exCsv">下载 CSV</button><button class="btn" id="exCopy">复制 CSV</button>' +
     '<button class="btn" id="exGeo">GeoJSON（GIS）</button><button class="btn" id="exJson">完整备份 JSON<br><span class="muted">含照片和平面图</span></button>' +
     '</div></div>';
-  h += '<div class="card"><h2>导入 / 合并</h2><div class="muted" style="margin-bottom:8px">把队友手机导出的“完整备份 JSON”导进来，两部手机的数据就合并在一起（同一 id 会覆盖）。</div>' +
+  h += '<div class="card"><h2>导入 / 合并</h2><div class="muted" style="margin-bottom:8px">可导入三维模型导出的“采集计划 JSON”，或队友的完整备份。计划会建立带编号位置的测段，不会伪造实测数据。同一 id 会覆盖，请先备份。</div>' +
     '<input type="file" accept=".json,application/json" id="imJson" class="inp"></div>';
   h += '<div class="card"><h2>存储</h2><div class="muted" id="stoInfo">计算中…</div>' +
     '<div class="muted" style="margin-top:6px">数据只存在本机浏览器里，<b>清除浏览器数据会丢失</b>。每测完一段就导出一次备份。</div>' +
@@ -767,7 +807,7 @@ function fname(d, scope, ext){
 function csvCell(v){ v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function csvOf(d){
   var head = ['测段ID','地点','场景','楼栋/路段','楼层','测量人','天气','测段备注','序号','时间','频率MHz','频点备注','电平dBμV','电平dBm(75Ω)','波长m',
-              '纬度WGS84','经度WGS84','纬度GCJ02','经度GCJ02','定位精度m','GPS海拔m','平面图x','平面图y','标签','点备注','有照片'];
+              '纬度WGS84','经度WGS84','纬度GCJ02','经度GCJ02','定位精度m','GPS海拔m','平面图x','平面图y','标签','点备注','有照片','计划点ID','位置类型','参考标高m'];
   var smap = {}; d.sessions.forEach(function(s){ smap[s.id] = s; });
   var rows = [head.join(',')];
   d.points.forEach(function(p){
@@ -778,7 +818,7 @@ function csvOf(d){
         fi >= 0 && s.flabels ? s.flabels[fi] : '', v, (v - Z75).toFixed(2), (C0 / fk).toFixed(3),
         p.lat != null ? p.lat.toFixed(7) : '', p.lon != null ? p.lon.toFixed(7) : '', g[0] != null ? g[0].toFixed(7) : '', g[1] != null ? g[1].toFixed(7) : '',
         p.acc != null ? Math.round(p.acc) : '', p.alt != null ? Math.round(p.alt) : '',
-        p.x != null ? p.x.toFixed(4) : '', p.y != null ? p.y.toFixed(4) : '', p.tags.join('/'), p.note, p.photoId ? '是' : ''].map(csvCell).join(','));
+        p.x != null ? p.x.toFixed(4) : '', p.y != null ? p.y.toFixed(4) : '', p.tags.join('/'), p.note, p.photoId ? '是' : '', p.planId || '', p.positionKind || 'indoor', p.elevation == null ? '' : p.elevation].map(csvCell).join(','));
     });
   });
   return '\ufeff' + rows.join('\r\n');
@@ -821,8 +861,13 @@ function importJson(file){
   var fr = new FileReader();
   fr.onload = function(){
     var d; try { d = JSON.parse(fr.result); } catch (e) { return alert('不是有效的 JSON'); }
-    if (d.app !== 'lab4-fieldstrength') return alert('不是本工具导出的备份');
-    if (!confirm('导入 ' + d.sessions.length + ' 个测段、' + d.points.length + ' 个点？')) return;
+    if (d.app !== 'lab4-fieldstrength' || !Array.isArray(d.sessions) || !Array.isArray(d.points) || (d.blobs && !Array.isArray(d.blobs))) return alert('不是有效的备份或采集计划');
+    var valid = d.sessions.every(function(s){return s && typeof s.id === 'string' && Array.isArray(s.freqs) && s.freqs.length && s.freqs.every(function(f){return Number.isFinite(f)&&f>0;}) && (!s.plan || (Array.isArray(s.plan) && s.plan.every(function(p){return p && typeof p.id==='string' && Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;})));});
+    if (!valid) return alert('测段或计划点格式不正确');
+    var collisions = d.sessions.filter(function(s){return S.sessions.some(function(old){return old.id===s.id;});});
+    var isPlan = d.kind === 'measurement-plan';
+    if (isPlan && collisions.length) return alert('这些计划测线已经导入过。为保留现场修改和进度，不重复覆盖；请直接在“测段”页选择它们。');
+    if (!confirm('导入 ' + d.sessions.length + ' 个测段、' + d.points.length + ' 个实测点' + (isPlan ? '（另含编号计划点）' : '') + '？' + (collisions.length ? '同名 ID 的测段会覆盖，请先备份。' : ''))) return;
     var all = [];
     (d.blobs || []).forEach(function(b){ all.push(DB.put('blobs', b)); });
     d.sessions.forEach(function(s){ all.push(DB.put('sessions', s)); });
