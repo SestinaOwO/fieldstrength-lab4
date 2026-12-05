@@ -1,5 +1,5 @@
 // 离线缓存：第一次联网打开后，没信号的地下室/山上也能继续用
-var CACHE = 'lab4-fs-v1.2.0';
+var CACHE = 'lab4-fs-v1.3.0';
 var FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

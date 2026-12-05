@@ -135,7 +135,7 @@ canvas{display:block;width:100%;border-radius:10px;background:#f8fafc;touch-acti
 <script>
 'use strict';
 /* ============ 常量 ============ */
-var APP_VER = '1.2.0';
+var APP_VER = '1.3.0';
 var MODEL_URL = 'https://sestinaowo.github.io/fieldstrength-model/';   // 三维模型地址，部署后填这里
 var C0 = 299.792458; // c / 1e6, 用于 λ(m) = C0 / f(MHz)
 var SCENES = ['室外-开阔地','室外-绕楼一周','室外-道路/街区','室外-山地/坡道','室外-滨海','室内-走廊','室内-房间','室内-楼梯/电梯','地下空间','车内','其他'];
@@ -332,8 +332,8 @@ function noSessionHTML(){
 function bindNoSession(){ $('#nsNew').onclick = function(){ openSessionForm(null); }; }
 function helpCard(){
   return '<div class="card"><h2>测量要点（参考材料）</h2><div class="muted" style="font-size:13px;line-height:1.7">' +
-    '· 每隔半个波长记一个点，每个测段 ≥ 50 个点<br>· 场强仪斜向前方、远离身体，姿势全程不变<br>' +
-    '· 读数跳动时读“基本稳定”的值，可听伴音判断<br>· 室内外测点尽量平行相对，便于算穿透损耗<br>· 记下靠窗/门/墙角、行人车辆等环境信息（用标签）</div></div>';
+    '· 导入计划时按计划编号与累计距离测，不按半波长提示改步长<br>· 天线高度、朝向及人与天线距离保持一致<br>' +
+    '· 切频后按统一等待时间读数；声音不作为电平有效的唯一依据<br>· 室内外参考尽量匹配位置和标高<br>· 记下门窗、转角、坡地、行人车辆等环境信息</div></div>';
 }
 
 /* ============ 采集页 ============ */
@@ -343,9 +343,9 @@ function renderCollect(m){
   var h = '';
   h += '<div class="card"><div class="row"><div class="grow strip">' +
        '<span><b>' + esc(c.scene) + '</b></span>' + (c.building ? '<span>楼 <b>' + esc(c.building) + '</b></span>' : '') +
-       (c.floor ? '<span>层 <b>' + esc(c.floor) + '</b></span>' : '') +
-       '<span>λ/2 = <b>' + fmt(half, 2) + ' m</b>（约 ' + Math.max(1, Math.round(half / 0.7)) + ' 步）</span>' +
-       '<span>已测 <b>' + S.points.length + '</b> / 50</span></div>' +
+       (c.planMeta&&c.planMeta.coordSpace==='site'?'<span>室外坡地路线</span>':(c.floor ? '<span>层 <b>' + esc(c.floor) + '</b></span>' : '')) +
+       (c.plan&&c.plan.length?'<span>按计划累计距离定位</span>':'<span>λ/2 = <b>' + fmt(half, 2) + ' m</b>（仅参考）</span>') +
+       '<span>已记录 <b>' + S.points.length + '</b> 次</span></div>' +
        '<div style="text-align:right"><div class="muted">下一点</div><div class="idx">#' + n + '</div></div></div></div>';
 
   if (c.plan && c.plan.length) {
@@ -353,7 +353,8 @@ function renderCollect(m){
     h += '<div class="card"><h2>计划点 · ' + completed.size + ' / ' + c.plan.length + '</h2><select class="inp" id="planSelect">' +
       '<option value=""' + (!c.planCurrent ? ' selected' : '') + '>请选择计划点 / 已完成</option>' +
       c.plan.map(function(p){return '<option value="' + esc(p.id) + '"' + (c.planCurrent === p.id ? ' selected' : '') + '>' + (completed.has(p.id) ? '✓ ' : '') + '#' + p.seq + ' · ' + esc(p.id) + ' · 距起点 ' + Number(p.distance).toFixed(2) + ' m</option>';}).join('') +
-      '</select><p class="muted">红圈是当前计划位置。到达该位置后再记录；可点图修正实际位置。记录后自动选择下一个未测计划点。</p></div>';
+      '</select><p class="muted">红圈是当前计划位置。到达该位置后再记录；可点图修正实际位置。记录后自动选择下一个未测计划点。</p>'+
+      (function(){var p=c.plan.find(function(p){return p.id===c.planCurrent;});return p&&p.coordSpace==='site'?'<p class="muted">'+esc(p.sector||'环楼')+' · 地面标高约 '+Number(p.elevation).toFixed(2)+' m（示意） · '+(p.dense?'转角加密':'普通段')+'</p>':'';})()+'</div>';
   }
   h += '<div class="card"><div class="fields">';
   c.freqs.forEach(function(f, i){
@@ -456,13 +457,18 @@ function record(){
   if (c.planCurrent && S.points.some(function(p){return p.planId === c.planCurrent;}) && !confirm('这个计划点已经记录过，仍要重复测量？')) return;
   if (out.length && !confirm(out.join('、') + ' 的读数超出仪器量程 20–120 dBμV，确定记录？')) return;
   var fx = fixFresh() ? S.fix : null;
+  var planned=(c.plan||[]).find(function(q){return q.id===c.planCurrent;});
+  var siteMeta=c.planMeta&&c.planMeta.coordSpace==='site'?c.planMeta:null;
+  var siteXY=siteMeta&&c.xy?{east:siteMeta.extent.xmin+c.xy[0]*(siteMeta.extent.xmax-siteMeta.extent.xmin),south:siteMeta.extent.zmin+c.xy[1]*(siteMeta.extent.zmax-siteMeta.extent.zmin)}:null;
   var p = {
     id: uid(), sid: c.id, idx: nextIdx(), t: Date.now(), r: r,
     lat: fx ? fx.lat : null, lon: fx ? fx.lon : null, acc: fx ? fx.acc : null, alt: fx ? fx.alt : null,
     tags: (c.tags || []).slice(), note: S.note.trim(),
     x: c.xy ? c.xy[0] : null, y: c.xy ? c.xy[1] : null, photoId: null,
     planId: c.planCurrent || '', positionKind: c.planMeta ? c.planMeta.kind : 'indoor',
-    elevation: c.planMeta ? c.planMeta.elevation : null
+    elevation: planned&&Number.isFinite(planned.elevation)?planned.elevation:(c.planMeta ? c.planMeta.elevation : null),
+    coordSpace:siteMeta?'site':'floorplan',worldEast:siteXY?siteXY.east:null,worldSouth:siteXY?siteXY.south:null,
+    distance:planned?planned.distance:null,sector:planned?planned.sector||'':''
   };
   var job = Promise.resolve();
   if (S.pendingPhoto) { p.photoId = 'ph_' + p.id; job = DB.put('blobs', { id: p.photoId, data: S.pendingPhoto }); }
@@ -807,7 +813,7 @@ function fname(d, scope, ext){
 function csvCell(v){ v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function csvOf(d){
   var head = ['测段ID','地点','场景','楼栋/路段','楼层','测量人','天气','测段备注','序号','时间','频率MHz','频点备注','电平dBμV','电平dBm(75Ω)','波长m',
-              '纬度WGS84','经度WGS84','纬度GCJ02','经度GCJ02','定位精度m','GPS海拔m','平面图x','平面图y','标签','点备注','有照片','计划点ID','位置类型','参考标高m'];
+              '纬度WGS84','经度WGS84','纬度GCJ02','经度GCJ02','定位精度m','GPS海拔m','平面图x','平面图y','标签','点备注','有照片','计划点ID','位置类型','参考标高m','坐标系','模型东向m','模型南向m','沿线累计距离m','环楼分段'];
   var smap = {}; d.sessions.forEach(function(s){ smap[s.id] = s; });
   var rows = [head.join(',')];
   d.points.forEach(function(p){
@@ -818,7 +824,7 @@ function csvOf(d){
         fi >= 0 && s.flabels ? s.flabels[fi] : '', v, (v - Z75).toFixed(2), (C0 / fk).toFixed(3),
         p.lat != null ? p.lat.toFixed(7) : '', p.lon != null ? p.lon.toFixed(7) : '', g[0] != null ? g[0].toFixed(7) : '', g[1] != null ? g[1].toFixed(7) : '',
         p.acc != null ? Math.round(p.acc) : '', p.alt != null ? Math.round(p.alt) : '',
-        p.x != null ? p.x.toFixed(4) : '', p.y != null ? p.y.toFixed(4) : '', p.tags.join('/'), p.note, p.photoId ? '是' : '', p.planId || '', p.positionKind || 'indoor', p.elevation == null ? '' : p.elevation].map(csvCell).join(','));
+        p.x != null ? p.x.toFixed(4) : '', p.y != null ? p.y.toFixed(4) : '', p.tags.join('/'), p.note, p.photoId ? '是' : '', p.planId || '', p.positionKind || 'indoor', p.elevation == null ? '' : p.elevation,p.coordSpace||'floorplan',p.worldEast==null?'':p.worldEast,p.worldSouth==null?'':p.worldSouth,p.distance==null?'':p.distance,p.sector||''].map(csvCell).join(','));
     });
   });
   return '\ufeff' + rows.join('\r\n');
